@@ -9,3 +9,5 @@ The experiments in creating a proof of concept are encouraging so far, the first
 
 [Snapmaker U1 Second Row Quick Test Print](https://youtu.be/aU6lfWo0Jps
 )
+
+[Snapmaker Discord Server U1 Second Row post link](https://discord.com/channels/1086575708903571536/1578184047497322709)
