@@ -6,7 +6,9 @@ This project aims to add extra active toolheads to the Snapmaker U1 3D printer t
 
 This repo will be updated to contain all the information required to build this mod.
 
-The experiments in creating a proof of concept are encouraging so far, the first tests with 7 toolheads were successful as can be seen in these videos: 
+The experiments in creating a proof of concept are encouraging so far, the first tests with 7 toolheads were successful.
+
+## Videos:
 
 [Snapmaker U1 Second Row 7 Toolhead Cycle Test
 ](https://youtu.be/fCPoObHY3Uk
@@ -15,6 +17,7 @@ The experiments in creating a proof of concept are encouraging so far, the first
 [Snapmaker U1 Second Row Quick Test Print](https://youtu.be/aU6lfWo0Jps
 )
 
+## Discord
 [Snapmaker Discord Server U1 Second Row post link](https://discord.com/channels/1086575708903571536/1578184047497322709)
 
 ## Prototype
