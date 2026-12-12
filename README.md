@@ -1,8 +1,10 @@
 # U1 Second Row
 
-![U1 Second Row](https://github.com/AnneCaitlyn/u1-second-row/blob/main/U1_SR2.png)
+![U1 Second Row](U1_SR2.png)
 
 This project aims to add extra active toolheads to the Snapmaker U1 3D printer to enable mixing of more materials in one print than previously possible, in a way that's relatively straightforward and cheap to make.
+
+This repo will be updated to contain all the information required to build this mod.
 
 The experiments in creating a proof of concept are encouraging so far, the first tests with 7 toolheads were successful as can be seen in these videos: 
 
@@ -14,3 +16,20 @@ The experiments in creating a proof of concept are encouraging so far, the first
 )
 
 [Snapmaker Discord Server U1 Second Row post link](https://discord.com/channels/1086575708903571536/1578184047497322709)
+
+## Prototype
+
+The mod seen in the videos is the first version which works, it is far from final.
+
+### Some basic facts:
+- Firmware controlling this is based on PAXX12 Extended Firmware for the Snapmaker U1, updated to handle more toolheads
+- Extra MCUs made from Raspberry Pi Pico 2
+- Orca printer profile modified for 7 toolheads, it can print, but the Snapmaker UI needs update
+- Most mechanical parts are 3D printed from PLA and PETG
+- Switching between original and extra toolheads takes about 7 seconds with current configuration, original to original takes about 3 seconds with these speeds
+- Only max build height is affected, max height reduced to 260 mm, should be solved in the next version
+- Extra toolheads are only lowered above the objects being printed when they are picked or parked
+
+### BOM
+[U1_SR_Prototype_BOM.md](U1_SR_Prototype_BOM.md)
+
