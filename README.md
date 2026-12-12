@@ -23,7 +23,10 @@ The mod seen in the videos is the first version which works, it is far from fina
 
 ### Some basic facts:
 - Firmware controlling this is based on PAXX12 Extended Firmware for the Snapmaker U1, updated to handle more toolheads
+- Extra toolheads are connected to an additional Snapmaker Hub Adapter Board
 - Extra MCUs made from Raspberry Pi Pico 2
+- The Hub Adapter Board and Rapsberry Pi Pico 2s are connected via a 4 port USB hub plugged in to the back of the printer
+- Everything is powered by an extra PSU with the same parameters as the U1 has
 - Orca printer profile modified for 7 toolheads, it can print, but the Snapmaker UI needs update
 - Most mechanical parts are 3D printed from PLA and PETG
 - Switching between original and extra toolheads takes about 7 seconds with current configuration, original to original takes about 3 seconds with these speeds
