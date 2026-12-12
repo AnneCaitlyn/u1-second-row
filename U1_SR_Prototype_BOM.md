@@ -23,6 +23,9 @@ These are the parts U1 SR prototype is made from, it doesn't mean that this is t
 |2| DRV8833 Dual H-Bridge Motor Driver |
 |1| NEMA17 42-34 Stepper Motor |
 |1| MS/SG90-180 servo motor |
+|1| JST PH2.0 4 pin cable for Hub Adapter Board power
+|5| Microswitch, 3 for toolhead sensing, 2 for lift endstops
+|2| Snapmaker U1 Feeder Extension Cable
 
 ## Additional Mechanical Parts
 |Qty| Part |
