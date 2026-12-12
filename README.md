@@ -34,7 +34,7 @@ The mod seen in the videos is the first version which works, it is far from fina
 - Most mechanical parts are 3D printed from PLA and PETG
 - Switching between original and extra toolheads takes about 7 seconds with current configuration, original to original takes about 3 seconds with these speeds
 - Nozzle offset calibration works with 7 toolheads
-- Priming and cleaning at print start is the first prototype, planned for next version
+- Priming and cleaning at print start is not available in the first prototype, planned for next version
 - Only max build height is affected, max height reduced to 260 mm, should be solved in the next version
 - Extra toolheads are only lowered above the objects being printed when they are picked or parked
 
