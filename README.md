@@ -26,7 +26,7 @@ The mod seen in the videos is the first version which works, it is far from fina
 
 ### Some basic facts:
 - Firmware controlling this is based on PAXX12 Extended Firmware for the Snapmaker U1, updated to handle more toolheads
-- Extra toolheads are connected to an additional Snapmaker Hub Adapter Board
+- Extra toolheads are connected to an additional Snapmaker Hub Adapter Board with the standard Snapmaker U1 toolhead cables
 - Extra MCUs needed for the lifter and feeders are made from Raspberry Pi Pico 2
 - The Hub Adapter Board and Rapsberry Pi Pico 2s are connected via a 4 port USB hub plugged in to the back of the printer
 - Everything is powered by an extra PSU with the same parameters as the U1 has
