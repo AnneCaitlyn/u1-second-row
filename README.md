@@ -2,7 +2,7 @@
 
 ![U1 Second Row](media/U1_SR_2.png)
 
-This project aims to add extra active toolheads to the Snapmaker U1 3D printer to enable mixing of more materials in one print than previously possible, in a way that's relatively straightforward and cheap to make.
+This project aims to add extra active toolheads to the Snapmaker U1 3D printer to enable mixing of more materials in one print than previously possible, in a way that's relatively straightforward and cheap to make, while being compact enough so it can fit under the various top cover solutions.
 
 This repo will be updated to contain all the information required to build this mod.
 
