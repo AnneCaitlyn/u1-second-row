@@ -24,6 +24,10 @@ The experiments in creating a proof of concept are encouraging so far, the first
 
 The mod seen in the videos is the first version which works, it is far from final.
 
+## Firmware fork
+This will be the home of the custom firmware:
+[SnapmakerU1-Extended-Firmware-for-Second-Row](https://github.com/AnneCaitlyn/SnapmakerU1-Extended-Firmware-for-Second-Row)
+
 ### Some basic facts:
 - Firmware controlling this is based on PAXX12 Extended Firmware for the Snapmaker U1, updated to handle more toolheads
 - Extra toolheads are connected to an additional Snapmaker Hub Adapter Board with the standard Snapmaker U1 toolhead cables
