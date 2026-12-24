@@ -40,6 +40,11 @@
   #toolTimes .change { display: grid; grid-template-columns: 58px 1fr 60px; gap: 6px; }
   #toolTimes .from-to { color: var(--accent); }
   #toolTimes .duration { text-align: right; color: #7fd48a; font-variant-numeric: tabular-nums; }
+  #faultDescription, #faultStatus { font-size: 11.5px; line-height: 1.35; }
+  #faultStatus { min-height: 31px; margin-top: 6px; padding: 5px 7px; color: var(--dim);
+                 border: 1px solid transparent; border-radius: 3px; }
+  #faultStatus.active { color: #ffb4b4; border-color: #824c4c; background: #38282c; }
+  #log .e { color: #ff8c8c; font-weight: 600; }
   .note { color: var(--dim); font-size: 11.5px; }
   .tag { font: 600 12px system-ui; color: #fff; background: rgba(0,0,0,.55); padding: 0 5px; border-radius: 3px; pointer-events: none; }
   #manual { display: none; }
@@ -79,6 +84,28 @@
       <label>Spacing <input id="explodeSpacing" type="range" min="0" max="100" step="1" value="0"> <span id="explodeSpacingValue">0</span>%</label>
     </div>
     <div id="manualPart">Click a CAD part to inspect its Fusion name and presentation group.</div>
+  </section>
+  <section class="simulation-only">
+    <h2>Fault simulations</h2>
+    <div class="row">
+      <label>Scenario
+        <select id="faultScenario">
+          <option value="park-unknown">T5 park sensor UNKNOWN</option>
+          <option value="multiple-active">Two heads report ACTIVE</option>
+          <option value="docked-head-drop">T5 loosens in dock</option>
+          <option value="picked-head-drop">T4 falls after pickup</option>
+          <option value="row-down-open">Row-down switch stays open</option>
+          <option value="row-up-open">Row-up switch stays open</option>
+          <option value="row-up-release">Held row switch opens</option>
+          <option value="cable-snap">Lift cable snaps</option>
+          <option value="wiper-park-open">Wiper parked switch open</option>
+          <option value="wiper-park-stuck">Wiper parked switch stuck closed</option>
+        </select>
+      </label>
+      <button id="runFault">Run fault</button>
+    </div>
+    <div id="faultDescription">Simulates a guard-detectable failure in the second-row state machine.</div>
+    <div id="faultStatus">No fault scenario running.</div>
   </section>
   <section class="simulation-only">
     <h2>State</h2>
@@ -441,7 +468,10 @@ if (DR) {
 const CORD_ON_ROW = new THREE.Vector3(202, 341.7, -299);          // cord fixture, lowered pose
 const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
                              new THREE.LineBasicMaterial({ color: 0xffffff }));
-groupNode.cable.add(cable);
+const cableLoose = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                                  new THREE.LineBasicMaterial({ color: 0xff8c8c }));
+cableLoose.visible = false;
+groupNode.cable.add(cable, cableLoose);
 
 // ---------- heads ----------
 const heads = TOOLS.map((t, i) => makeHead(i));
@@ -467,7 +497,7 @@ for (const [k, l] of Object.entries(layers)) {
 let C, P0, tTh, tLift, segs, events, simT, running;
 const printerScanLayers = ['shell', 'bed', 'gantry'];
 const printerScanVisibilityBeforeManual = Object.fromEntries(printerScanLayers.map(key => [key, layers[key].g.visible]));
-let manualMode = false, selectedPart = null;
+let manualMode = false, selectedPart = null, activeFault = null;
 const manualAmounts = {}, manualVector = new THREE.Vector3(), parentQuaternion = new THREE.Quaternion();
 function trap(d, v, a) {                              // duration and position of a trapezoid move
   if (d <= 1e-9) return { T: 0, at: () => 0 };
@@ -585,7 +615,10 @@ function rowMove(down) {
     bedDrop({ front: true });
     sync(); ev('MANUAL_STEPPER STEPPER=rack_lift SYNC=1', 'c');
     dwell(SR.lower_settle); ev(`G4 P${SR.lower_settle * 1000}`, 'c');
-    C.driver = false; set(s => { s.driver = false; }, 'RACK_OFF: lift driver off, the row rests on its stops');
+    C.driver = false; set(s => {
+      s.driver = false;
+      if (!s.rowSensorsForced) s.rowSwitches = { up: false, down: true };
+    }, 'RACK_OFF: lift driver off, the row rests on its stops');
     dwell(0.020); drain(); lockMove('lower', true);
     ev('SR: second row down', 'm');
   } else if (down) {
@@ -601,7 +634,9 @@ function rowMove(down) {
     bedRestore();
     sync(); ev('MANUAL_STEPPER STEPPER=rack_lift SYNC=1', 'c');
     dwell(SR.raise_settle + 0.020); drain(); lockMove('upper', true);
-    ev('SR: second row up', 'm');
+    ev('SR: second row up', 'm', state => {
+      if (!state.rowSensorsForced) state.rowSwitches = { up: true, down: false };
+    });
   } else {
     lockMove('upper', true);
   }
@@ -769,10 +804,87 @@ for (let n = 4; n < TOOLS.length; n++) {
   }
 }
 
+function updateFaultStatus(message, hint = '') {
+  const status = $('faultStatus');
+  status.textContent = hint ? `${message} ${hint}` : message;
+  status.classList.toggle('active', Boolean(message && message !== 'No fault scenario running.'));
+}
+function queueGuardFailure(message, hint = '') {
+  ev(message, 'e', state => {
+    state.fault = message;
+    state.faultHint = hint;
+    running = false;
+    $('pause').textContent = 'Play';
+    updateFaultStatus(message, hint);
+  });
+  if (hint) ev(`Recovery: ${hint}`, 'n');
+}
+function queueEmergencyFailure(message) {
+  ev(message, 'e', state => {
+    state.fault = message;
+    running = false;
+    $('pause').textContent = 'Play';
+    updateFaultStatus(message, 'Motion stopped; inspect the mechanism before recovery.');
+  });
+}
+function queueHeadDrop(tool, note, fromCarriage = false, dockRelease = false) {
+  dwell(fromCarriage ? 0 : 0.120);
+  const start = fromCarriage ? Math.max(0, tTh - DRAIN_RESTART) : tTh;
+  const duration = dockRelease ? 0.350 : fromCarriage ? 0.220 : 1.050;
+  events.push({ t: start, text: note, cls: 'e', fn: state => {
+    const head = heads[tool], from = new THREE.Vector3();
+    scene.updateMatrixWorld(true);
+    if (dockRelease) {
+      from.copy(head.position);
+    } else {
+      head.getWorldPosition(from);
+      scene.add(head);
+      head.position.copy(from);
+    }
+    const to = from.clone();
+    if (dockRelease) {
+      to.x -= 3;
+    } else if (fromCarriage) {
+      to.y = bed.position.y;
+      to.z -= 18;
+    } else {
+      to.x += tool % 2 ? 18 : -18;
+      to.y = Math.max(70, to.y - 110);
+      to.z += 24;
+    }
+    state.droppedHeads[tool] = { from, to, queue: `headDrop${tool}`, fromCarriage, dockRelease };
+    state.inDock[tool] = false;
+    state.sensorStates[tool] = 'UNKNOWN';
+    if (state.tool === tool) state.tool = -1;
+  }});
+  segs.push({ q: `headDrop${tool}`, t0: start, t1: start + duration, from: 0, to: 1, d: 1,
+              p: { at: t => Math.pow(Math.max(0, Math.min(1, t / duration)), 2) } });
+  tTh += duration;
+  C.tool = -1;
+}
+function queueLiftCollapse() {
+  const start = Math.max(tTh, tLift), duration = 0.950, from = C.turns, distance = Math.abs(from);
+  segs.push({ q: 'lift', t0: start, t1: start + duration, from, to: 0, d: distance,
+              p: { at: t => distance * Math.pow(Math.max(0, Math.min(1, t / duration)), 2) } });
+  tLift = start + duration;
+  tTh = Math.max(tTh, tLift);
+  C.turns = 0;
+}
+function prepareSensorFault(sensorStates = {}, rowSwitches = {}) {
+  S.sensorStates = TOOLS.map((_, index) => sensorStates[index] ?? 'PARKED');
+  S.rowSwitches = { up: rowSwitches.up ?? true, down: rowSwitches.down ?? false };
+  S.rowSensorsForced = Object.prototype.hasOwnProperty.call(rowSwitches, 'up') ||
+    Object.prototype.hasOwnProperty.call(rowSwitches, 'down');
+  if (!Object.prototype.hasOwnProperty.call(rowSwitches, 'parkedWiper')) {
+    S.wiperParkSwitch = true;
+  } else S.wiperParkSwitch = rowSwitches.parkedWiper;
+}
+
 // ---------- playback ----------
 let S;                                                // physical (shown) state
 // Start: homed, carriage empty in front of the row band, row up and held (as after G28 / SR_ROW_UP)
 function reset() {
+  activeFault = null;
   const z = +$('partH').value;
   const turns = manualMode ? 0 : SR.up_turns;
   P0 = { x: 135, y: 150, z, turns, upperLock: manualMode ? 0 : 1,
@@ -781,12 +893,162 @@ function reset() {
         upperLocked: !!P0.upperLock, lowerLocked: !!P0.lowerLock,
         tool: -1, restoreZ: null, wiper: 0, cameraWiper: 0 };
   S = { tool: -1, driver: !manualMode, upperLocked: !!P0.upperLock,
-        lowerLocked: !!P0.lowerLock, inDock: TOOLS.map(() => true), wiper: 0 };
+        lowerLocked: !!P0.lowerLock, inDock: TOOLS.map(() => true), wiper: 0,
+        sensorStates: TOOLS.map(() => 'PARKED'), rowSwitches: { up: !manualMode, down: manualMode },
+        rowSensorsForced: false, wiperParkSwitch: true, droppedHeads: {}, cableBroken: false,
+        fault: null, faultHint: '' };
   tTh = tLift = simT = 0; segs = []; events = []; running = true;
   $('toolTimes').innerHTML = '<span class="empty">No completed changes yet</span>';
   toolChangeHistory.length = 0;
   for (let i = 0; i < heads.length; i++) placeInDock(i);
+  cableLoose.visible = false;
   $('log').innerHTML = ''; logPos = 0;
+  updateFaultStatus('No fault scenario running.');
+  $('pause').textContent = 'Pause';
+}
+const FAULT_SCENARIOS = {
+  'park-unknown': {
+    title: 'T5 park sensor UNKNOWN',
+    description: 'Simulates contradictory park/active readings. The recovery macro stops before homing or moving the row.',
+    run() {
+      prepareSensorFault({ 5: 'UNKNOWN' });
+      ev('SR_HOME_XY_ROW_DOWN requested with T5 UNKNOWN', 'm');
+      dwell(0.350);
+      queueGuardFailure('SR: head sensors not clean, a head may be caught: free it by hand',
+        'T5 is neither ACTIVATE nor PARKED; free the mechanism and verify the switch/Hall wiring.');
+    },
+  },
+  'multiple-active': {
+    title: 'T4 and T5 report ACTIVE',
+    description: 'Simulates an impossible state with two toolheads on the carriage. The recovery guard aborts immediately.',
+    run() {
+      prepareSensorFault({ 4: 'ACTIVATE', 5: 'ACTIVATE' });
+      ev('SR_HOME_XY_ROW_DOWN requested with T4 and T5 ACTIVE', 'm');
+      dwell(0.350);
+      queueGuardFailure('SR: head sensors not clean, a head may be caught: free it by hand',
+        'The firmware sees two active heads; inspect the Hall sensors and carriage latch before continuing.');
+    },
+  },
+  'docked-head-drop': {
+    title: 'T5 loosens in its dock',
+    description: 'The head shifts a few millimetres left and tilts counter-clockwise while remaining supported. The park/active readings become UNKNOWN and recovery stops.',
+    run() {
+      prepareSensorFault({ 5: 'UNKNOWN' });
+      queueHeadDrop(5, 'FAULT: T5 partially released from its dock; park/active signal lost', false, true);
+      queueGuardFailure('SR: head sensor UNKNOWN after T5 partial release',
+        'A partially released head can be indistinguishable from a bad switch. Power down and reseat T5 by hand.');
+    },
+  },
+  'picked-head-drop': {
+    title: 'T4 falls after pickup',
+    description: 'The second-row pickup completes, then the head cracks clockwise from the carriage and falls with the hotend/nozzle stopping on the bed.',
+    run() {
+      prepareSensorFault();
+      prepareRun(4, 'SWITCH');
+      fwPick(4);
+      queueHeadDrop(4, 'FAULT: T4 detached from the carriage after latch', true);
+      queueGuardFailure('SR: T4 sensor state UNKNOWN after pickup',
+        'The tool-change queue is stopped. Recover the dropped head before moving the row or carriage.');
+    },
+  },
+  'row-down-open': {
+    title: 'Row-down switch stays open',
+    description: 'The lift reaches the lower stops, but the verification switch reads open. No carriage move enters the row band afterward.',
+    run() {
+      prepareSensorFault({}, { up: false, down: false });
+      rowMove(true);
+      queueGuardFailure('SR: row not seated: row-down switch open after lowering',
+        'Check the lower-stop contact, switch placement and wire before continuing.');
+    },
+  },
+  'row-up-open': {
+    title: 'Row-up switch stays open',
+    description: 'The row raises partway but never reaches its upper stop. The lift remains holding and the guard refuses to continue.',
+    run() {
+      prepareSensorFault({}, { up: false, down: false });
+      rowMove(true);
+      carriageToFront(); drain();
+      lockMove('upper', false); lockMove('lower', false);
+      C.driver = true; set(state => { state.driver = true; }, '_RACK_ON: lift driver on');
+      dwell(SR.enable);
+      const T = lift(SR.up_turns * 0.72, SR.raise_speed, SR.raise_accel);
+      ev(`MANUAL_STEPPER STEPPER=rack_lift MOVE=${(-SR.up_turns * 0.72 * 8).toFixed(1)} (${T.toFixed(2)} s, stopped short)`, 'c');
+      sync(); dwell(SR.raise_settle); drain();
+      queueGuardFailure('SR: row not up: row-up switch open after raising',
+        'The row may be short due to cable slip, an obstruction, the UP_TURNS value or a broken switch wire. Support the row before RACK_OFF.');
+    },
+  },
+  'row-up-release': {
+    title: 'Held row switch opens',
+    description: 'The raised row was verified, then the row-up switch opens unexpectedly. The configured firmware response is an emergency stop.',
+    run() {
+      prepareSensorFault({}, { up: true, down: false });
+      dwell(0.450);
+      ev('INPUT: sr_row_up changed from PRESSED to RELEASED while expect_up was true', 'e', state => {
+        state.rowSwitches.up = false;
+      });
+      queueEmergencyFailure('M112: SR: second row dropped: row-up switch opened while the row was held up');
+    },
+  },
+  'cable-snap': {
+    title: 'Lift cable snaps',
+    description: 'The cable parts during lowering, the two ends separate, and the unsupported row falls to its lower stop while the row-up monitor trips.',
+    run() {
+      prepareSensorFault({}, { up: true, down: false });
+      bedDrop({ check: true }); drain();
+      lockMove('upper', false); lockMove('lower', false);
+      const T = lift(1.50, SR.lower_speed, SR.lower_accel);
+      ev(`MANUAL_STEPPER STEPPER=rack_lift MOVE=-? (${T.toFixed(2)} s lowering)`, 'c');
+      bedDrop({ front: true });
+      sync();
+      ev('FAULT: lift cable parted under load', 'e', state => {
+        state.cableBroken = true;
+        state.rowSwitches.up = false;
+        updateFaultStatus('Lift cable snapped.', 'The row is unsupported and falling to the lower stop.');
+      });
+      queueLiftCollapse();
+      C.driver = false;
+      set(state => {
+        state.driver = false;
+        state.rowSwitches = { up: false, down: true };
+      }, 'RACK_OFF / M112: lift driver state lost after cable failure');
+      queueEmergencyFailure('M112: SR: lift cable snapped while lowering; support and inspect the row');
+    },
+  },
+  'wiper-park-open': {
+    title: 'Wiper parked switch open',
+    description: 'The station reports not parked before deployment. The wiper macro refuses to move the servo.',
+    run() {
+      prepareSensorFault({}, { parkedWiper: false });
+      ev('SR_WIPER_DEPLOY requested', 'm');
+      dwell(0.350);
+      queueGuardFailure('SR wiper: parked switch open before deployment',
+        'Check GP9 and the 0-degree parked position. The nozzle remains clear of the station.');
+    },
+  },
+  'wiper-park-stuck': {
+    title: 'Wiper parked switch stuck closed',
+    description: 'The station deploys, but GP9 never opens. The macro stops in working position after the expected servo move.',
+    run() {
+      prepareSensorFault({}, { parkedWiper: true });
+      wiperDeploy();
+      queueGuardFailure('SR wiper: parked switch still closed after deployment',
+        'The station state is UNKNOWN. Move the carriage clear and inspect GP9, linkage binding and servo travel.');
+    },
+  },
+};
+function runFaultScenario(id) {
+  const scenario = FAULT_SCENARIOS[id];
+  if (!scenario) return;
+  if (manualMode) setMode(false);
+  else reset();
+  activeFault = id;
+  $('faultDescription').textContent = scenario.description;
+  updateFaultStatus(`Running: ${scenario.title}.`);
+  scenario.run();
+  events.sort((a, b) => a.t - b.t);
+  simT = 0;
+  running = true;
   $('pause').textContent = 'Pause';
 }
 function meshIsVisible(mesh) {
@@ -966,6 +1228,23 @@ function render(dt) {
   // heads: on the carriage or in their docks
   for (let i = 0; i < heads.length; i++) {
     const h = heads[i];
+    const dropped = S.droppedHeads[i];
+    if (dropped) {
+      if (h.parent !== rowInner && dropped.dockRelease) rowInner.add(h);
+      else if (!dropped.dockRelease && h.parent !== scene) scene.add(h);
+      const fall = stateAt(dropped.queue, simT);
+      const f = fall ? fall.f : simT >= (fall?.s.t1 ?? 0) ? 1 : 0;
+      h.position.lerpVectors(dropped.from, dropped.to, f);
+      if (dropped.fromCarriage) {
+        const crack = Math.min(1, f * 4);
+        h.rotation.set(-THREE.MathUtils.degToRad(12) * crack, 0, 0);
+      } else if (dropped.dockRelease) {
+        h.rotation.set(0, 0, THREE.MathUtils.degToRad(3) * f);
+      } else {
+        h.rotation.set(0.95 * f * f, (i % 2 ? -1 : 1) * 0.42 * f, 1.25 * f);
+      }
+      continue;
+    }
     if (S.tool === i) {
       if (h.parent !== carriageMove) {
         carriageMove.updateWorldMatrix(true, true);
@@ -984,18 +1263,37 @@ function render(dt) {
   // drum turns with the lift (negative turns raise), cable to the cord fixture on the row
   drum.rotation.x = -turns * 2 * Math.PI;
   tmpV.copy(CORD_ON_ROW); rowInner.localToWorld(tmpV);
-  cable.geometry.setFromPoints([new THREE.Vector3(201, M.drum.y + 6.5, M.drum.z), tmpV.clone()]);
+  const cableTop = new THREE.Vector3(201, M.drum.y + 6.5, M.drum.z);
+  if (S.cableBroken) {
+    const breakPoint = cableTop.clone().lerp(tmpV, 0.52);
+    cable.geometry.setFromPoints([cableTop, breakPoint]);
+    cableLoose.visible = true;
+    const looseStart = breakPoint.clone().add(new THREE.Vector3(8, -10, 4));
+    cableLoose.geometry.setFromPoints([looseStart, tmpV.clone()]);
+  } else {
+    cableLoose.visible = false;
+    cable.geometry.setFromPoints([cableTop, tmpV.clone()]);
+  }
   // readouts
   const row = S.driver ? (deg > 89.5 ? 'up (held)' : 'moving, driver on') : (deg < 0.5 ? 'down (resting)' : 'moving');
   const lockState = v => v >= 0.999 ? 'locked' : v <= 0.001 ? 'open' : 'moving';
-  $('state').innerHTML = [
+  const stateRows = [
     ['Time', `${simT.toFixed(2)} s` + (simT < end - 1e-6 ? ` / ${end.toFixed(2)} s` : '')],
     ['Toolhead', `X ${x.toFixed(1)}  Y ${y.toFixed(1)}`], ['Bed Z', `${z.toFixed(3)}` + (C && C.restoreZ !== null ? `  (restore to ${C.restoreZ.toFixed(3)})` : '')],
     ['Carriage', S.tool >= 0 ? `T${S.tool}` : 'empty'], ['Lift', `${turns.toFixed(2)} turns, row at ${deg.toFixed(1)}°`],
     ['Lift driver', S.driver ? 'ON' : 'off'], ['Row', row],
     ['Upper lock', lockState(upperLocked)], ['Lower lock', lockState(lowerLocked)],
     ['Wiper', wiperWork >= 0.999 ? 'working' : wiperWork <= 0.001 ? 'parked' : `moving ${(wiperWork * 100).toFixed(0)}%`],
-  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  ];
+  if (activeFault) {
+    stateRows.push(
+      ['Head sensors', S.sensorStates.map((state, index) => `T${index} ${state}`).join(', ')],
+      ['Row switches', `up ${S.rowSwitches.up ? 'PRESSED' : 'open'}, down ${S.rowSwitches.down ? 'PRESSED' : 'open'}`],
+      ['Wiper switch', S.wiperParkSwitch ? 'PRESSED' : 'open'],
+      ['Fault', S.fault || `running: ${FAULT_SCENARIOS[activeFault]?.title || activeFault}`],
+    );
+  }
+  $('state').innerHTML = stateRows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
 }
 
 // ---------- UI ----------
@@ -1019,6 +1317,12 @@ for (let n = 4; n < TOOLS.length; n++) {
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
 $('simulationMode').onclick = () => setMode(false);
 $('assemblyMode').onclick = () => setMode(true);
+function updateFaultDescription() {
+  $('faultDescription').textContent = FAULT_SCENARIOS[$('faultScenario').value]?.description || '';
+}
+$('faultScenario').onchange = updateFaultDescription;
+$('runFault').onclick = () => runFaultScenario($('faultScenario').value);
+updateFaultDescription();
 $('explodeSpacing').oninput = () => {
   $('explodeSpacingValue').textContent = $('explodeSpacing').value;
   frameExplodedView(+$('explodeSpacing').value / 100);
