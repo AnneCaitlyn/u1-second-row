@@ -36,7 +36,7 @@ reviewed for the specific printer and revision before use. Videos were recorded 
 - Priming, purging, wiping and flow-calibration cleanup for T4-T6.
 - Optional automatic feeder handling for two stock feeder modules, including configured T4-T7 load/unload mapping and entangle sensors (software-complete; hardware validation pending).
 - Guarded preflight and update workflow for configured T4-T7 toolhead firmware, including pending updates after firmware upgrades (software-complete; electrical interface validation pending).
-- Interactive tool-change timing, wiper, lift and lock simulation.
+- Interactive tool-change timing, wiper, lift, lock and fault simulation.
 - Interactive exploded view of the CAD assembly.
 
 ## In Progress
@@ -57,7 +57,7 @@ reviewed for the specific printer and revision before use. Videos were recorded 
   <img src="media/printer_visualisation_preview.gif" alt="Animated preview of the interactive U1 Second Row visualisation" width="100%">
 </a>
 
-The [interactive 3D visualisation](https://annecaitlyn.github.io/u1-second-row/printer-visualisation/) shows machine motion, tool changes, the lift, row locks, wiper, timing data and an exploded assembly view.
+The [interactive 3D visualisation](https://annecaitlyn.github.io/u1-second-row/printer-visualisation/) shows machine motion, tool changes, the lift, row locks, wiper, fault simulations, timing data and an exploded assembly view.
 
 ## Timeline
 
