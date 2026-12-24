@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>U1 Second Row: interactive 3D model</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #1d2129; --panel: #262b35; --line: #3a404d; --text: #dfe3ea; --dim: #9aa3b2; --accent: #ffd666; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+  #view { position: absolute; inset: 0 300px 0 300px; }
+  #pageTitle { position: absolute; left: 300px; right: 300px; top: 8px; z-index: 2;
+               text-align: center; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  #pageTitle h1 { font-size: 32px; margin: 0; }
+  #pageTitle .note { margin-top: 2px; font-size: 23px; }
+  #side { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; background: var(--panel); border-left: 1px solid var(--line);
+          display: flex; flex-direction: column; overflow-y: auto; }
+  #side > section { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0 0 2px; } h2 { font-size: 12px; margin: 0 0 6px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 4px; }
+  button { background: #343a47; color: var(--text); border: 1px solid #4a5160; border-radius: 4px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  button:hover { background: #404858; } button.tool { min-width: 38px; font-weight: 600; }
+  button.on { outline: 2px solid var(--accent); }
+  label { color: var(--dim); white-space: nowrap; } label input { vertical-align: -2px; }
+  select, input[type=range] { vertical-align: middle; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin: 0; font-variant-numeric: tabular-nums; }
+  dt { color: var(--dim); } dd { margin: 0; }
+  #log { position: fixed; left: 0; top: 0; bottom: 0; width: 300px; z-index: 1; overflow-y: auto;
+         font: 12px/1.35 ui-monospace, Consolas, monospace; padding: 6px 12px; background: rgba(26,30,37,.96);
+         border-right: 1px solid var(--line); }
+  #log::before { content: "CONSOLE"; display: block; position: sticky; top: -6px; z-index: 1;
+                 margin: -6px -12px 6px; padding: 6px 12px; color: var(--dim); background: #1a1e25;
+                 border-bottom: 1px solid var(--line); font: 600 12px system-ui, "Segoe UI", sans-serif;
+                 letter-spacing: .05em; }
+  body.manual-mode #log { display: none; }
+  #log div { white-space: pre-wrap; } #log .m { color: var(--accent); } #log .c { color: #8ab4f8; } #log .n { color: var(--dim); }
+  #log .done { color: #7fd48a; } #log .now { background: #2d3442; }
+  #toolTimes { font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  #toolTimes .empty { color: var(--dim); }
+  #toolTimes .change { display: grid; grid-template-columns: 58px 1fr 60px; gap: 6px; }
+  #toolTimes .from-to { color: var(--accent); }
+  #toolTimes .duration { text-align: right; color: #7fd48a; font-variant-numeric: tabular-nums; }
+  .note { color: var(--dim); font-size: 11.5px; }
+  .tag { font: 600 12px system-ui; color: #fff; background: rgba(0,0,0,.55); padding: 0 5px; border-radius: 3px; pointer-events: none; }
+  #manual { display: none; }
+  #manualPart { color: var(--dim); font-size: 12px; }
+  #manualPart { min-height: 34px; padding-top: 5px; }
+  #manualPart b { color: var(--text); }
+  .manual-warning { color: #ffd0a8; border: 1px solid #70513b; background: #372b25; padding: 6px 8px; border-radius: 4px; }
+  body.manual-mode #manual { display: block; }
+  body.manual-mode #view { left: 0; }
+  body.manual-mode #pageTitle { left: 0; }
+  body.manual-mode .simulation-only, body.manual-mode #log, body.manual-mode #state { display: none; }
+  body.manual-mode #view { cursor: crosshair; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<header id="pageTitle">
+  <h1>U1 Second Row</h1>
+  <div class="note"><span id="ver"></span> · <code>second_row_tools.cfg</code> · Level 4</div>
+</header>
+<div id="side">
+  <section>
+    <div class="row">
+      <button id="simulationMode" class="on">Machine simulation</button>
+      <button id="assemblyMode">Exploded view</button>
+      <label>Colors
+        <select id="appearanceMode">
+          <option value="group" selected>Group colors</option>
+          <option value="fusion">CAD colors</option>
+        </select>
+      </label>
+    </div>
+  </section>
+  <section id="manual">
+    <h2>Exploded view</h2>
+    <div class="row">
+      <label>Spacing <input id="explodeSpacing" type="range" min="0" max="100" step="1" value="0"> <span id="explodeSpacingValue">0</span>%</label>
+    </div>
+    <div id="manualPart">Click a CAD part to inspect its Fusion name and presentation group.</div>
+  </section>
+  <section class="simulation-only">
+    <h2>State</h2>
+    <dl id="state"></dl>
+  </section>
+  <section class="simulation-only">
+    <h2>Tool-change timing</h2>
+    <div id="toolTimes"><span class="empty">No completed changes yet</span></div>
+  </section>
+  <section class="simulation-only">
+    <h2>Commands</h2>
+    <div class="row" id="tools"></div>
+    <div class="row">
+      <button data-cmd="SR_ROW_DOWN">SR_ROW_DOWN</button><button data-cmd="SR_ROW_UP">SR_ROW_UP</button>
+      <button data-cmd="PARK_EXTRUDER">PARK_EXTRUDER</button>
+    </div>
+    <div id="wiperCommands"></div>
+    <div class="row"><button data-cmd="SR_TOOL_CYCLE">SR_TOOL_CYCLE (0,4,1,5,2,6,3)</button></div>
+    <div class="row">
+      <label>Part height <input id="partH" type="range" min="0" max="120" step="1" value="30"> <span id="partHv">30</span> mm</label>
+    </div>
+  </section>
+  <section class="simulation-only">
+    <h2>Playback</h2>
+    <div class="row">
+      <button id="pause">Pause</button><button id="reset">Reset</button>
+      <label>Speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select>×</label>
+      <label><input type="checkbox" id="follow" checked> follow log</label>
+    </div>
+    <div class="row">
+      View: <button data-view="iso">Iso</button><button data-view="front">Front</button><button data-view="side">Side</button>
+      <button data-view="top">Top</button><button data-view="rear">Rear</button>
+    </div>
+  </section>
+  <section>
+    <h2>Layers</h2>
+    <div class="row" id="layers"></div>
+  </section>
+  <div id="log"></div>
+  <section class="note simulation-only" id="notes">
+    Approximations: the row angle is taken as linear in lift motor turns (2.7 turns = 90°, never more). The lower lock
+    translates 10 mm down to open; the upper lock rotates 10° around its current cylindrical pivot. Move times use
+    Klipper's trapezoid planner without lookahead between moves, plus 0.3 s each time the queue drains. The wiper's
+    90° move is 700 ms and follows both hole-derived arm pivots. Moves come out
+    1.2–1.6 s per change shorter than measured (SR_TOOL_CYCLE 2026-12-06: stock → row 2 9.3 s, row 2 → stock 8.0 s;
+    here 7.7 / 6.8 s): macro processing, park-sensor sampling and MCU latency are not modelled. No homing, heating
+    or extrusion. Lock travel is a visual approximation; servo angles and the wiper sequence match the current
+    Level 4 G-code.
+  </section>
+</div>
+
+<script src="model.js?v=90-materials"></script>
+<script src="scan.js?v=90-adapter-plates"></script>
+<script src="wiper.js?v=90-materials"></script>
+<script src="assembly.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const M = window.U1SR_MODEL;
+const WIPER = window.U1SR_WIPER;
+const MANUAL = window.U1SR_MANUAL;
+const $ = id => document.getElementById(id);
+$('ver').textContent = `v${M.meta.version} · ${M.meta.exported.slice(0, 10)}`;
+
+// ---------- machine settings (printer backup 2026-12-21 and second_row_tools.cfg Level 4) ----------
+// Page coordinates: x = printer X, y = height, z = -printer Y (mm). Bed Z (printer Z) is the nozzle-to-bed distance.
+const NOZZLE = M.nozzlePlane, AXLE = M.axle;
+const STOCK = { y_idle: 250, hmx: 10, retract: 1.5, fast: 550, slow: 40, grab: 30, accel: 12000, buffer: 5 };
+const ROW2 = { y_idle: 168.8, hmx: 11.5, retract: 1.5, fast: 550, slow: 40, grab: 30, accel: 12000, buffer: 5, grab_dir: false };
+const TOOLS = [
+  { park: [35.0, 332.2], grab_dir: true, ...STOCK }, { park: [102.7, 332.2], grab_dir: false, ...STOCK },
+  { park: [170.2, 332.2], grab_dir: false, ...STOCK }, { park: [237.7, 332.2], grab_dir: false, ...STOCK },
+  { ...ROW2, park: [69.8, 266.8] }, { ...ROW2, park: [137.8, 266.8] }, { ...ROW2, park: [205.8, 266.03] },
+].map((t, i) => ({ ...t, grab_dir: i === 0 ? true : t.grab_dir }));
+const SR = { bed_drop: M.rowBedDrop ?? 6.8, bed_speed: 30, front_y: 168.8, front_speed: 550, up_turns: 2.7, raise_speed: 4, lower_speed: 5,
+             raise_accel: 6, lower_accel: 10, raise_settle: 0, lower_settle: 0.150, restore_at: 0.5, enable: 0.050 };
+const LOCKS = {
+  upper: { open: 90, locked: 100, move: 0.300, travel: 10 },
+  lower: { open: 90, locked: 110, move: 0.300, travel: 10 },
+};
+const WIPER_CFG = {
+  move: 0.700, bed_drop: WIPER.bedDrop ?? 11.3, clear: WIPER.clear ?? [220, 220],
+  safe: WIPER.safe ?? [240, 250], purge: [266, 262],
+  x_min: 256.5, x_max: 263.7, y_min: 244.8, y_max: 258.8,
+  speed: 100, accel: 5000, prime: 1.2, flow: 2.5,
+};
+const WIPER_CAMERA_MOVE = 0.700;
+const LIMITS = { zmax: 275, zv: 30, za: 500, g0accel: 10000 };
+// After the move queue drains (M400, the firmware's wait_moves), Klipper starts the next move no sooner than
+// BUFFER_TIME_START (0.25 s) or MIN_KIN_TIME (0.2 s) plus the input shaper's flush delay: about 0.3 s
+const DRAIN_RESTART = 0.3;
+const ROW_DEG_PER_TURN = 90 / SR.up_turns;     // assumption: angle linear in motor turns (winch, cable)
+const COLORS = {
+  lift: 0x5b8def, fixed: 0x59b36b, bottomLock: 0xf2a84b, bottomBrace: 0x4f9f70,
+  upperLock: 0xe06b5f, upperLockTower: 0x8d6fd1, lifterTower: 0x7f8997, drum: 0xcfd4dc,
+  wiperStation: 0xf2c14e, wiperServoArm: 0xe67e22, wiperHelperArm: 0xe67e22, wiperServo: 0x31465a,
+};
+const TOOL_COLORS = [0xe05555, 0x4caf50, 0x3f8ff0, 0xf0c030, 0xb06cf0, 0x2bc4c4, 0xf08c3a];
+
+// ---------- scene ----------
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+const labels = new CSS2DRenderer();
+labels.domElement.style.cssText = 'position:absolute;top:0;pointer-events:none';
+view.appendChild(labels.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d2129);
+const camera = new THREE.PerspectiveCamera(35, 1, 5, 6000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(400, 900, 700); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.5); fill.position.set(-600, 300, -500); scene.add(fill);
+
+const VIEWS = {
+  iso:   [[760, 900, 650], [80, 240, -210]], front: [[135, 900, 680], [135, 230, -200]],
+  side:  [[1270, 610, -230], [135, 300, -240]], top: [[135, 1350, -170], [135, 230, -171]],
+  rear:  [[-260, 720, -1050], [135, 280, -300]],
+};
+const ISO_WIPER_VIEW = [[-500, 850, 650], [180, 240, -210]];
+let activeView = 'iso';
+function setView(k) {
+  activeView = k;
+  const [p, t] = VIEWS[k];
+  camera.position.set(...p); controls.target.set(...t); controls.update();
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === k));
+}
+setView('iso');
+
+const layers = {};
+function layer(key, title, on = true) {
+  const g = new THREE.Group(); g.visible = on; scene.add(g); layers[key] = { g, title }; return g;
+}
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.05, ...o });
+const appearanceMeshes = [];
+function trackedAppearanceMesh(geometry, appearance, groupColor, materialOptions = {}, fusionOverrides = {}) {
+  const fusion = $('appearanceMode').value === 'fusion';
+  const matteBlack = appearance?.name?.toLowerCase() === 'plastic - matte (black)';
+  const mesh = new THREE.Mesh(geometry, mat(
+    fusion && appearance ? (fusionOverrides.color ?? appearance.color) : groupColor,
+    {
+      roughness: fusion && appearance
+        ? (fusionOverrides.roughness ?? (matteBlack ? 0.32 : appearance.roughness))
+        : 0.75,
+      metalness: fusion && appearance
+        ? (fusionOverrides.metalness ?? appearance.metalness)
+        : 0.05,
+      ...materialOptions,
+    }
+  ));
+  mesh.userData.appearance = appearance;
+  mesh.userData.fusionOverrides = fusionOverrides;
+  mesh.userData.groupColor = groupColor;
+  appearanceMeshes.push(mesh);
+  return mesh;
+}
+function box(x0, x1, h0, h1, y0, y1, m) {        // printer X range, height range, printer Y range
+  const g = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h1 - h0, y1 - y0), m);
+  g.position.set((x0 + x1) / 2, (h0 + h1) / 2, -(y0 + y1) / 2); return g;
+}
+function cylY(r, x, h, y0, y1, m, seg = 16) {             // along printer Y
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, seg), m);
+  g.rotation.x = Math.PI / 2; g.position.set(x, h, -(y0 + y1) / 2); return g;
+}
+function cylX(r, x0, x1, h, y, m, seg = 24) {
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(r, r, x1 - x0, seg), m);
+  g.rotation.z = Math.PI / 2; g.position.set((x0 + x1) / 2, h, -y); return g;
+}
+
+// ---------- printer, gantry, bed and heads: simplified scans (scan.js, built by build_scan_parts.py) ----------
+const SC = window.U1SR_SCAN, REF = SC.ref;
+const scanGeom = k => geom(SC.parts[k].pos, SC.parts[k].idx, true);
+const frameMeshExplode = {
+  'Back-Left': [-60, 0, -60],
+  'Back-Right': [60, 0, -60],
+  'Front-Left': [-60, 0, 60],
+  'Front-Right': [60, 0, 60],
+  'Middle-Left': [-60, 0, 0],
+  'Middle-Right': [60, 0, 0],
+  'U1-Adapter-Front-Middle': [0, 0, 60],
+  'U1_SR_Upper_Lock': [30, 0, 0],
+  'U1_SR_Upper_Lock_Pin': [30, 0, 0],
+};
+const shell = layer('shell', 'Printer frame');
+{
+  shell.add(trackedAppearanceMesh(
+    scanGeom('printer'), SC.parts.printer.appearance, 0x6b717d, { side: THREE.DoubleSide },
+    { color: 0x191919, roughness: 0.32, metalness: 0 }
+  ));
+  shell.add(trackedAppearanceMesh(
+    scanGeom('printerOuter'), SC.parts.printerOuter.appearance, 0x6b717d, { side: THREE.DoubleSide },
+    { color: 0xf2f2f2, roughness: 0.78, metalness: 0 }
+  ));
+  // the scan ends 68 mm below the nozzle plane: the rest of the body as faint walls
+  const m = mat(0x4a505c, { transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide });
+  shell.add(box(-77, -72, -110, 165, -94, 416, m), box(341, 346, -110, 165, -94, 416, m),
+            box(-72, 341, -110, 165, 411, 416, m), box(-72, 341, -110, -105, -94, 416, m));
+  // Y rail rods along the sides, so the gantry's end blocks (cut out of the scan) never leave a gap
+  const rail = mat(0x9aa2b0);
+  shell.add(cylY(4, -38, 281, -60, 330, rail), cylY(4, 308, 281, -60, 330, rail));
+  // the other visible meshes of the design (e.g. the printer's back corners, the webcam plug); the motor goes with the lift drive
+  for (const p of SC.parts.static) {
+    if (p.name !== 'NEMA_17' && !frameMeshExplode[p.name]) {
+      shell.add(trackedAppearanceMesh(geom(p.pos, p.idx, true), p.appearance, 0x6b717d, { side: THREE.DoubleSide }));
+    }
+  }
+}
+const bedG = layer('bed', 'Bed and part');
+const bed = new THREE.Group(); bedG.add(bed);                   // origin on the bed surface
+bed.add(trackedAppearanceMesh(scanGeom('bed'), SC.parts.bed.appearance, 0x5d6573, { side: THREE.DoubleSide }));
+const bedTexture = new THREE.TextureLoader().load('orca_u1_bed.svg');
+bedTexture.colorSpace = THREE.SRGBColorSpace;
+const bedSurface = new THREE.Mesh(new THREE.PlaneGeometry(270, 270),
+  new THREE.MeshBasicMaterial({
+    map: bedTexture, transparent: true, depthWrite: false, depthTest: true,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+bedSurface.rotation.x = -Math.PI / 2;
+bedSurface.position.set(135.5, 0.05, -136);
+bed.add(bedSurface);
+const part = box(115, 155, 0, 1, 115, 155, mat(0xd96d4a));
+bed.add(part);
+const gantry = layer('gantry', 'Gantry and carriage');
+// X rods and belts with their end blocks move in Y; the carriage around the rods in X and Y. Both are placed for
+// the nozzle position they had in the scan; a head's front face sits against the carriage's back face.
+const gantryMove = new THREE.Group(), carriageMove = new THREE.Group(); gantry.add(gantryMove, carriageMove);
+gantryMove.add(trackedAppearanceMesh(scanGeom('gantry'), SC.parts.gantry.appearance, 0x8a919e, { side: THREE.DoubleSide }));
+for (const h of [266, 322]) gantryMove.add(cylX(4, -40, 310, h, REF.rodY, mat(0xb4bac4)));   // rods, unbroken under the carriage
+carriageMove.add(trackedAppearanceMesh(
+  scanGeom('carriage'), SC.parts.carriage.appearance, 0xa9b0bc, { side: THREE.DoubleSide },
+  { color: 0xf4f4f4, roughness: 0.72, metalness: 0 }
+));
+function placeGantry(x, y) {
+  gantryMove.position.z = -(y - REF.nozzleY);
+  carriageMove.position.set(x - REF.nozzleX, 0, -(y - REF.nozzleY));
+}
+// row band edge: the carriage must be in front of it before the row moves
+const bandG = layer('band', 'Row band edge (Y 168.8)', false);
+bandG.add(new THREE.Mesh(new THREE.PlaneGeometry(330, 160),
+  new THREE.MeshBasicMaterial({ color: 0xffd666, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })));
+bandG.children[0].position.set(135, 300, -SR.front_y);
+
+// ---------- toolheads: one scanned head for all seven, tinted per tool; origin = nozzle tip ----------
+const HEAD_GEOM = scanGeom('toolhead');
+function makeHead(i) {
+  const g = new THREE.Group(), c = TOOL_COLORS[i];
+  const groupColor = new THREE.Color(0x3a3f4a).lerp(new THREE.Color(c), 0.35);
+  g.add(trackedAppearanceMesh(HEAD_GEOM, SC.parts.toolhead.appearance, groupColor));
+  const el = document.createElement('div'); el.className = 'tag'; el.textContent = 'T' + i; el.style.background = '#' + c.toString(16).padStart(6, '0');
+  const tag = new CSS2DObject(el); tag.position.set(0, 130, 0); g.add(tag);
+  return g;
+}
+
+// ---------- second-row CAD parts ----------
+function decode(b64, T) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); }
+function geom(pos, idx, idx32) {
+  const p = decode(pos, Int16Array), f = new Float32Array(p.length); for (let i = 0; i < p.length; i++) f[i] = p[i] / 10;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(f, 3));
+  g.setIndex(new THREE.BufferAttribute(decode(idx, idx32 ? Uint32Array : Uint16Array), 1)); g.computeVertexNormals(); return g;
+}
+const rowPivot = new THREE.Group(); rowPivot.position.set(0, AXLE.y, AXLE.z); scene.add(rowPivot);
+const rowInner = new THREE.Group(); rowInner.position.set(0, -AXLE.y, -AXLE.z); rowPivot.add(rowInner);
+const bottomLock = layer('bottomLock', 'Lower lock (vertical)');
+const upperLockLayer = layer('upperLock', 'Upper lock (rotates)');
+const upperLockPivot = new THREE.Group();
+upperLockPivot.position.set(M.upperLockPivot.x, M.upperLockPivot.y, M.upperLockPivot.z); upperLockLayer.add(upperLockPivot);
+const upperLockInner = new THREE.Group();
+upperLockInner.position.set(-M.upperLockPivot.x, -M.upperLockPivot.y, -M.upperLockPivot.z); upperLockPivot.add(upperLockInner);
+const drumLayer = layer('drum', 'Winch drum');
+const drum = new THREE.Group(); drum.position.set(0, M.drum.y, M.drum.z); drumLayer.add(drum);
+const drumInner = new THREE.Group(); drumInner.position.set(0, -M.drum.y, -M.drum.z); drum.add(drumInner);
+const wiperStation = layer('wiperStation', 'Wiper and waste chute');
+const wiperServo = layer('wiperServo', 'Wiper servo');
+const wiperServoArm = layer('wiperServoArm', 'Wiper servo arm');
+const wiperServoArmPivot = new THREE.Group();
+wiperServoArmPivot.position.set(WIPER.servoPivot.x, WIPER.servoPivot.y, WIPER.servoPivot.z);
+const wiperServoArmInner = new THREE.Group();
+wiperServoArmInner.position.set(-WIPER.servoPivot.x, -WIPER.servoPivot.y, -WIPER.servoPivot.z);
+wiperServoArmPivot.add(wiperServoArmInner);
+wiperServoArm.add(wiperServoArmPivot);
+const wiperHelperArm = layer('wiperHelperArm', 'Wiper helper arm');
+const wiperHelperArmPivot = new THREE.Group();
+wiperHelperArmPivot.position.set(WIPER.helperPivot.x, WIPER.helperPivot.y, WIPER.helperPivot.z);
+const wiperHelperArmInner = new THREE.Group();
+wiperHelperArmInner.position.set(-WIPER.helperPivot.x, -WIPER.helperPivot.y, -WIPER.helperPivot.z);
+wiperHelperArmPivot.add(wiperHelperArmInner);
+wiperHelperArm.add(wiperHelperArmPivot);
+const groupNode = {
+  lift: layer('lift', 'Lift / swinging row'), bottomLock, bottomBrace: layer('bottomBrace', 'Bottom brace'),
+  upperLock: upperLockInner, upperLockTower: layer('upperLockTower', 'Upper lock tower'),
+  lifterTower: layer('lifterTower', 'Lifter tower and motor'), drum: drumInner, fixed: layer('fixed', 'Other fixed parts'),
+  cable: layer('cable', 'Lift cable'), wiperStation, wiperServo, wiperServoArm: wiperServoArmInner,
+  wiperHelperArm: wiperHelperArmInner,
+};
+rowInner.add(groupNode.lift);
+const cadMeshes = [];
+const wiperNames = new Set(WIPER.parts.map(part => part.name));
+for (const p of M.parts.filter(part => !wiperNames.has(part.name)).concat(WIPER.parts)) {
+  const groupColor = COLORS[p.group] || COLORS.fixed;
+  const appearance = p.appearance;
+  const mesh = trackedAppearanceMesh(geom(p.pos, p.idx, p.idx32), appearance, groupColor, { side: THREE.DoubleSide });
+  mesh.name = p.name;
+  mesh.userData.group = p.group;
+  mesh.userData.groupColor = groupColor;
+  mesh.userData.manualKey = `${p.group}:${p.name}`;
+  (groupNode[p.group] || groupNode.fixed).add(mesh);
+  cadMeshes.push({ mesh, part: p });
+}
+for (const p of SC.parts.static.filter(part => frameMeshExplode[part.name])) {
+  const part = { ...p, group: 'fixed', explode: frameMeshExplode[p.name] };
+  const mesh = trackedAppearanceMesh(
+    geom(part.pos, part.idx, true), part.appearance, COLORS.fixed, { side: THREE.DoubleSide }
+  );
+  mesh.name = part.name;
+  mesh.userData.group = part.group;
+  mesh.userData.groupColor = COLORS.fixed;
+  mesh.userData.manualKey = `${part.group}:${part.name}`;
+  groupNode.fixed.add(mesh);
+  cadMeshes.push({ mesh, part });
+}
+function applyAppearanceMode() {
+  const fusion = $('appearanceMode').value === 'fusion';
+  for (const mesh of appearanceMeshes) {
+    const appearance = mesh.userData.appearance;
+    const overrides = mesh.userData.fusionOverrides;
+    const matteBlack = appearance?.name?.toLowerCase() === 'plastic - matte (black)';
+    mesh.material.color.set(fusion && appearance
+      ? (overrides.color ?? appearance.color)
+      : mesh.userData.groupColor);
+    mesh.material.roughness = fusion && appearance
+      ? (overrides.roughness ?? (matteBlack ? 0.32 : appearance.roughness))
+      : 0.75;
+    mesh.material.metalness = fusion && appearance
+      ? (overrides.metalness ?? appearance.metalness)
+      : 0.05;
+  }
+}
+$('appearanceMode').onchange = applyAppearanceMode;
+applyAppearanceMode();
+// Older exports stored the motor and drum as scans; current Fusion v76+ exports them as CAD bodies.
+const hasCadMotor = M.parts.some(p => p.name === 'NEMA_17');
+const MOTOR = hasCadMotor ? null : SC.parts.static.find(p => p.name === 'NEMA_17');
+if (MOTOR) groupNode.lifterTower.add(trackedAppearanceMesh(
+  geom(MOTOR.pos, MOTOR.idx, true), MOTOR.appearance, 0x9aa2b0, { side: THREE.DoubleSide }
+));
+const hasCadDrum = M.parts.some(p => p.name === 'shift12_d12_left');
+const DR = hasCadDrum ? null : SC.parts.drum;
+if (DR) {
+  const d = trackedAppearanceMesh(geom(DR.pos, DR.idx, true), DR.appearance, COLORS.drum, { side: THREE.DoubleSide });
+  d.position.set(0, -DR.axis.y, -DR.axis.z); drumInner.add(d);
+}
+const CORD_ON_ROW = new THREE.Vector3(202, 341.7, -299);          // cord fixture, lowered pose
+const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                             new THREE.LineBasicMaterial({ color: 0xffffff }));
+groupNode.cable.add(cable);
+
+// ---------- heads ----------
+const heads = TOOLS.map((t, i) => makeHead(i));
+function dockPose(i) { const [x, y] = TOOLS[i].park; return new THREE.Vector3(x, NOZZLE, -y); }
+function placeInDock(i) {
+  const h = heads[i];
+  if (i >= 4) { rowInner.add(h); h.position.copy(dockPose(i)); h.rotation.set(0, 0, 0); }
+  else { scene.add(h); h.position.copy(dockPose(i)); h.rotation.set(0, 0, 0); }
+}
+
+// ---------- layers UI ----------
+for (const [k, l] of Object.entries(layers)) {
+  const lab = document.createElement('label');
+  lab.innerHTML = `<input type="checkbox" ${l.g.visible ? 'checked' : ''}> ${l.title}`;
+  l.input = lab.querySelector('input');
+  l.input.onchange = e => { l.g.visible = e.target.checked; };
+  $('layers').appendChild(lab);
+}
+
+// ---------- motion planning (mirrors the macros) ----------
+// Commanded state C changes as commands are issued (what macros see when they render). Moves are scheduled on
+// two queues like Klipper's: the toolhead (XY, bed Z, dwells, pins) and the lift (MANUAL_STEPPER ... SYNC=0).
+let C, P0, tTh, tLift, segs, events, simT, running;
+const printerScanLayers = ['shell', 'bed', 'gantry'];
+const printerScanVisibilityBeforeManual = Object.fromEntries(printerScanLayers.map(key => [key, layers[key].g.visible]));
+let manualMode = false, selectedPart = null;
+const manualAmounts = {}, manualVector = new THREE.Vector3(), parentQuaternion = new THREE.Quaternion();
+function trap(d, v, a) {                              // duration and position of a trapezoid move
+  if (d <= 1e-9) return { T: 0, at: () => 0 };
+  const ta = d * a < v * v ? Math.sqrt(d / a) : v / a, vv = Math.min(v, a * ta), da = vv * ta / 2;
+  const T = 2 * ta + (d - 2 * da) / vv;
+  return { T, at: t => t <= 0 ? 0 : t >= T ? d : t < ta ? a * t * t / 2 : t < T - ta ? da + vv * (t - ta) : d - a * (T - t) ** 2 / 2 };
+}
+function motionProfile(d, v, a, start = 0, end = 0) {
+  if (d <= 1e-9) return { T: 0, at: () => 0 };
+  const neededToCruise = (v * v - start * start) / (2 * a);
+  const neededFromCruise = (v * v - end * end) / (2 * a);
+  const peak = neededToCruise + neededFromCruise <= d
+    ? v : Math.sqrt(Math.max(start * start, end * end, (2 * a * d + start * start + end * end) / 2));
+  const ta = (peak - start) / a, td = (peak - end) / a;
+  const da = (start + peak) * ta / 2, dd = (peak + end) * td / 2;
+  const tc = Math.max(0, (d - da - dd) / peak), T = ta + tc + td;
+  return { T, at: t => t <= 0 ? 0 : t >= T ? d
+    : t < ta ? start * t + a * t * t / 2
+    : t < ta + tc ? da + peak * (t - ta)
+    : d - end * (T - t) - a * (T - t) ** 2 / 2 };
+}
+function move(o, note) {                              // G0 / manual_move: {x, y, z, v, a}
+  const from = { x: C.x, y: C.y, z: C.z }, to = { x: o.x ?? C.x, y: o.y ?? C.y, z: o.z ?? C.z };
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, d = Math.hypot(dx, dy, dz);
+  let v = o.v, a = o.a ?? LIMITS.g0accel;
+  if (Math.abs(dz) > 1e-9) { v = Math.min(v, LIMITS.zv * d / Math.abs(dz)); a = Math.min(a, LIMITS.za * d / Math.abs(dz)); }
+  const p = motionProfile(d, v, a, o.startSpeed ?? 0, o.endSpeed ?? 0);
+  segs.push({ q: 'th', t0: tTh, t1: tTh + p.T, from, to, d, p });
+  if (note) ev(note, 'c');
+  tTh += p.T; Object.assign(C, to);
+}
+function moveRoute(points, v, a, note, startSpeed = 0, endSpeed = 0) { // one planner profile across sequential manual moves
+  const from = { x: C.x, y: C.y, z: C.z }, waypoints = [];
+  let cursor = from;
+  for (const o of points) {
+    const point = { x: o.x ?? cursor.x, y: o.y ?? cursor.y, z: o.z ?? cursor.z };
+    waypoints.push(point); cursor = point;
+  }
+  const legs = [];
+  let previous = from, total = 0;
+  for (const to of waypoints) {
+    const d = Math.hypot(to.x - previous.x, to.y - previous.y, to.z - previous.z);
+    if (d > 1e-9) legs.push({ from: previous, to, start: total, d });
+    total += d; previous = to;
+  }
+  if (!total) return;
+  const profile = motionProfile(total, v, a, startSpeed, endSpeed), tAt = distance => {
+    let lo = 0, hi = profile.T;
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2;
+      if (profile.at(mid) < distance) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  const routeStart = tTh;
+  if (note) ev(note, 'c');
+  for (const leg of legs) {
+    const t0 = routeStart + tAt(leg.start), t1 = routeStart + tAt(leg.start + leg.d);
+    segs.push({ q: 'th', t0, t1, from: leg.from, to: leg.to, d: leg.d,
+      p: { at: t => profile.at(t0 - routeStart + t) - leg.start } });
+  }
+  tTh += profile.T; Object.assign(C, previous);
+}
+function lift(to, v, a) {                             // MANUAL_STEPPER STEPPER=rack_lift MOVE=... SYNC=0
+  const t0 = Math.max(tTh, tLift), from = C.turns, p = trap(Math.abs(to - from), v, a);
+  segs.push({ q: 'lift', t0, t1: t0 + p.T, from, to, d: Math.abs(to - from), p });
+  tLift = t0 + p.T; C.turns = to;
+  return p.T;
+}
+const dwell = s => { tTh += s; };
+const sync = () => { tTh = Math.max(tTh, tLift); };    // MANUAL_STEPPER SYNC=1
+const drain = () => { sync(); tTh += DRAIN_RESTART; }; // M400, wait_moves: the queue runs empty first
+function ev(text, cls = 'n', fn = null) { events.push({ t: tTh, text, cls, fn }); }
+function set(fn, text) { ev(text ?? '', 'n', fn); }
+function lockMove(lock, locked) {
+  const state = `${lock}Locked`;
+  if (C[state] === locked) return;
+  const cfg = LOCKS[lock], from = C[state] ? 1 : 0, to = locked ? 1 : 0;
+  ev(`SET_SERVO SERVO=sr_lock_${lock} ANGLE=${locked ? cfg.locked : cfg.open}`, 'c');
+  segs.push({ q: `${lock}Lock`, t0: tTh, t1: tTh + cfg.move, from, to, d: Math.abs(to - from),
+              p: { at: t => Math.max(0, Math.min(cfg.move, t)) / cfg.move } });
+  tTh += cfg.move;
+  C[state] = locked;
+  set(s => { s[state] = locked; }, `SR: ${lock} lock ${locked ? 'locked' : 'open'}`);
+}
+
+function bedDrop({ check = false, front = false, drop = SR.bed_drop } = {}) {
+  const doFront = front && C.y > SR.front_y;
+  if (C.restoreZ === null) {
+    const target = Math.min(C.z + drop, LIMITS.zmax);
+    if (check) return;
+    ev(`SR: bed down for station/row, Z ${C.z.toFixed(3)} -> ${target.toFixed(3)}`, 'm');
+    C.restoreZ = C.z;
+    if (doFront) move({ y: SR.front_y, z: target, v: SR.front_speed }, `G0 Y${SR.front_y} Z${target.toFixed(3)} F${SR.front_speed * 60}`);
+    else move({ z: target, v: SR.bed_speed }, `G0 Z${target.toFixed(3)} F${SR.bed_speed * 60}`);
+  } else if (doFront && !check) carriageToFront();
+}
+function bedRestore() {
+  if (C.restoreZ !== null && C.driver) {
+    const z = C.restoreZ; C.restoreZ = null;
+    move({ z, v: SR.bed_speed }, `_SR_BED_RESTORE: G0 Z${z.toFixed(3)} F${SR.bed_speed * 60}`);
+  }
+}
+function carriageToFront() {
+  if (C.y > SR.front_y) move({ y: SR.front_y, v: SR.front_speed }, `_SR_CARRIAGE_TO_FRONT: G0 Y${SR.front_y} F${SR.front_speed * 60}`);
+}
+function rowMove(down) {
+  const up = C.driver;
+  ev(`_SR_ROW_MOVE DOWN=${down ? 1 : 0}`, 'c');
+  if (down && up) {
+    bedDrop({ check: true }); drain();
+    lockMove('upper', false); lockMove('lower', false);
+    const T = lift(0, SR.lower_speed, SR.lower_accel);
+    ev(`MANUAL_STEPPER STEPPER=rack_lift MOVE=0 SYNC=0  (${T.toFixed(2)} s)`, 'c');
+    bedDrop({ front: true });
+    sync(); ev('MANUAL_STEPPER STEPPER=rack_lift SYNC=1', 'c');
+    dwell(SR.lower_settle); ev(`G4 P${SR.lower_settle * 1000}`, 'c');
+    C.driver = false; set(s => { s.driver = false; }, 'RACK_OFF: lift driver off, the row rests on its stops');
+    dwell(0.020); drain(); lockMove('lower', true);
+    ev('SR: second row down', 'm');
+  } else if (down) {
+    lockMove('lower', true);
+    bedDrop();
+  } else if (!up) {
+    carriageToFront(); drain();
+    lockMove('upper', false); lockMove('lower', false);
+    C.driver = true; set(s => { s.driver = true; }, '_RACK_ON: lift driver on'); dwell(SR.enable);
+    const T = lift(SR.up_turns, SR.raise_speed, SR.raise_accel);
+    ev(`MANUAL_STEPPER STEPPER=rack_lift MOVE=${(-SR.up_turns * 8).toFixed(1)} SYNC=0  (${SR.up_turns} turns up, ${T.toFixed(2)} s)`, 'c');
+    dwell(T * SR.restore_at); ev(`G4 P${Math.round(T * SR.restore_at * 1000)}  (bed starts back up at ${SR.restore_at} of the raise)`, 'c');
+    bedRestore();
+    sync(); ev('MANUAL_STEPPER STEPPER=rack_lift SYNC=1', 'c');
+    dwell(SR.raise_settle + 0.020); drain(); lockMove('upper', true);
+    ev('SR: second row up', 'm');
+  } else {
+    lockMove('upper', true);
+  }
+}
+function fwPark(e) {
+  const t = TOOLS[e], [px, py] = t.park, dir = t.grab_dir ? 1 : -1, xm = px + dir * (t.hmx - t.retract);
+  ev(`park extruder${e || ''} (firmware)`, 'm');
+  const F = (o, n) => move({ ...o, a: t.accel }, n);
+  const ym = Math.max(py - t.buffer, t.y_idle);
+  // Firmware's final 0.5 mm approach correction is covered by planner lookahead in Klipper. Rendering it as a
+  // separate fully decelerated move creates a false stop that is not visible on the printer.
+  if (C.y > t.y_idle) moveRoute([{ y: t.y_idle }, { x: xm }, { y: ym }], t.fast, t.accel,
+    `G0 Y${t.y_idle}, X${xm.toFixed(1)}, Y${ym.toFixed(1)}  (planner lookahead)`, 0, t.slow);
+  else moveRoute([{ x: xm }, { y: t.y_idle }, { y: ym }], t.fast, t.accel,
+    `G0 X${xm.toFixed(1)}, Y${t.y_idle}, Y${ym.toFixed(1)}  (planner lookahead)`, 0, t.slow);
+  F({ y: py, v: t.slow, startSpeed: t.slow }, `G0 Y${py} F${t.slow * 60}  (into the dock)`);
+  F({ x: px, v: t.slow }, `G0 X${px} F${t.slow * 60}  (slide into the latch)`);
+  C.tool = -1; set(s => { s.tool = -1; s.inDock[e] = true; }, `T${e} parked in its dock`);
+  F({ y: t.y_idle, v: t.fast }, `G0 Y${t.y_idle}`);
+  drain();
+}
+function fwPick(e) {
+  const t = TOOLS[e], [px, py] = t.park, dir = t.grab_dir ? 1 : -1;
+  ev(`pick extruder${e || ''} (firmware)`, 'm');
+  const F = (o, n) => move({ ...o, a: t.accel }, n);
+  const ym = Math.max(py - t.buffer, t.y_idle);
+  if (C.y > t.y_idle) moveRoute([{ y: t.y_idle }, { x: px }, { y: ym }], t.fast, t.accel,
+    `G0 Y${t.y_idle}, X${px}, Y${ym.toFixed(1)}  (planner lookahead)`, 0, t.slow);
+  else moveRoute([{ x: px }, { y: t.y_idle }, { y: ym }], t.fast, t.accel,
+    `G0 X${px}, Y${t.y_idle}, Y${ym.toFixed(1)}  (planner lookahead)`, 0, t.slow);
+  F({ y: py, v: t.slow, startSpeed: t.slow }, `G0 Y${py} F${t.slow * 60}  (into the dock)`);
+  C.tool = e; set(s => { s.tool = e; s.inDock[e] = false; }, `T${e} latched to the carriage`);
+  const xg = px + dir * t.hmx;
+  F({ x: xg, v: t.grab }, `G0 X${xg.toFixed(1)} F${t.grab * 60}  (grab slide)`);
+  F({ x: xg - dir * t.retract, v: t.grab }, `G0 X${(xg - dir * t.retract).toFixed(1)}`);
+  F({ y: t.y_idle, v: t.fast }, `G0 Y${t.y_idle}`);
+  drain();
+}
+function prepareRun(tool, action) {
+  const on = C.tool;
+  let docks = [];
+  if (action === 'PARK') docks = on >= 0 ? [on] : [];
+  else if (on !== tool) docks = (on >= 0 ? [on] : []).concat([tool]);
+  const row2 = docks.some(d => d >= 4), stock = docks.some(d => d < 4);
+  ev(`_SR_PREPARE TOOL=${tool} ACTION=${action}`, 'c');
+  if (row2 && stock) {
+    ev(`SR: extruder${on || ''} -> extruder${tool || ''} crosses rows: parking extruder${on || ''} first`, 'm');
+    if (on >= 4) { rowMove(true); fwPark(on); rowMove(false); }
+    else { rowMove(false); fwPark(on); rowMove(true); }
+  } else if (row2) rowMove(true);
+  else if (stock) rowMove(false);
+}
+function finish() { ev('_SR_FINISH', 'c'); rowMove(false); bedRestore(); }
+function wiperCameraMove(work) {
+  const to = work ? 1 : 0;
+  if (C.cameraWiper === to) return;
+  const from = C.cameraWiper;
+  ev(work ? 'Camera: rotate to the chute-side Iso view' : 'Camera: return to the normal Iso view', 'n');
+  segs.push({ q: 'cameraWiper', t0: tTh, t1: tTh + WIPER_CAMERA_MOVE, from, to, d: Math.abs(to - from),
+              p: { at: t => Math.max(0, Math.min(1, t / WIPER_CAMERA_MOVE)) } });
+  tTh += WIPER_CAMERA_MOVE; C.cameraWiper = to;
+}
+function wiperMove(work) {
+  const to = work ? 1 : 0;
+  if (C.wiper === to) return;
+  const from = C.wiper;
+  ev(`SET_SERVO SERVO=sr_wiper ANGLE=${work ? 0 : 90}`, 'c');
+  segs.push({ q: 'wiper', t0: tTh, t1: tTh + WIPER_CFG.move, from, to, d: Math.abs(to - from),
+              p: { at: t => Math.max(0, Math.min(1, t / WIPER_CFG.move)) } });
+  tTh += WIPER_CFG.move; C.wiper = to;
+  set(s => { s.wiper = to; }, `SR wiper: ${work ? 'working' : 'parked'}`);
+  ev('SET_SERVO SERVO=sr_wiper WIDTH=0', 'c');
+}
+function wiperDeploy() {
+  if (C.wiper) return;
+  const [cx, cy] = WIPER_CFG.clear, [sx, sy] = WIPER_CFG.safe;
+  bedDrop({ drop: WIPER_CFG.bed_drop });
+  if (C.x > sx || C.y > sy) {
+    move({ x: cx, y: cy, v: WIPER_CFG.speed, a: WIPER_CFG.accel }, `G0 X${cx} Y${cy} (clear before deployment)`);
+  }
+  wiperCameraMove(true);
+  wiperMove(true);
+  move({ x: sx, y: sy, v: WIPER_CFG.speed, a: WIPER_CFG.accel }, `G0 X${sx} Y${sy} (approach deployed station)`);
+}
+function wiperPark() {
+  if (C.wiper) {
+    const [sx, sy] = WIPER_CFG.safe;
+    move({ x: sx, y: sy, v: WIPER_CFG.speed, a: WIPER_CFG.accel }, `G0 X${sx} Y${sy} (clear the retract sweep)`);
+    wiperMove(false);
+    wiperCameraMove(false);
+  }
+  bedRestore();
+}
+function wiperCutoff() {
+  const v = WIPER_CFG, y = (v.y_min + v.y_max) / 2;
+  ev('INNER_CUTOFF_BASE_DISCARD: rear wiper', 'c');
+  moveRoute([
+    { x: v.x_min, y }, { x: v.x_max, y }, { x: v.x_min, y }, { x: v.x_max, y },
+    { x: v.purge[0], y: v.purge[1] },
+  ], v.speed, v.accel);
+}
+function wiperBrush() {
+  const v = WIPER_CFG;
+  ev('INNER_ROUGHLY_CLEAN_NOZZLE_BASE_DISCARD: three-pass wipe', 'c');
+  moveRoute([
+    { x: v.x_min, y: v.y_min }, { x: v.x_max, y: v.y_max },
+    { x: v.x_min, y: v.y_min }, { x: v.x_max, y: v.y_max },
+    { x: v.x_min, y: v.y_min }, { x: v.x_max, y: v.y_max },
+    { x: v.purge[0], y: v.purge[1] },
+  ], v.speed, v.accel);
+}
+function wiperDiscard() {
+  const v = WIPER_CFG;
+  ev('INNER_DISCARD_FILAMENT_BASE_DISCARD: shake over chute', 'c');
+  moveRoute([
+    { x: v.purge[0] - 1.5, y: v.purge[1] }, { x: v.purge[0] + 1.5, y: v.purge[1] },
+    { x: v.purge[0] - 1.5, y: v.purge[1] }, { x: v.purge[0] + 1.5, y: v.purge[1] },
+  ], v.speed, v.accel);
+  wiperPark();
+}
+const CMDS = {
+  T: n => {
+    const from = C.tool, started = tTh;
+    ev(`T${n} A0`, 'm'); prepareRun(n, 'SWITCH'); ev(`T99${n} (stock tool change)`, 'c');
+    if (C.tool !== n) { if (C.tool >= 0) fwPark(C.tool); fwPick(n); } finish();
+    if (from !== n) {
+      const duration = tTh - started;
+      events.push({ t: tTh, text: `Tool change ${from >= 0 ? 'T' + from : 'empty'} -> T${n}: ${duration.toFixed(2)} s`,
+                    cls: 'done', toolchange: { from, to: n, start: started, end: tTh, duration } });
+    }
+  },
+  SR_ROW_DOWN: () => { ev('SR_ROW_DOWN', 'm'); rowMove(true); },
+  SR_ROW_UP: () => { ev('SR_ROW_UP', 'm'); rowMove(false); bedRestore(); },
+  PARK_EXTRUDER: () => { ev('PARK_EXTRUDER', 'm'); if (C.tool < 0) { ev('no head on the carriage', 'n'); return; }
+                         prepareRun(C.tool, 'PARK'); fwPark(C.tool); finish(); },
+  SR_TOOL_CYCLE: () => { ev('SR_TOOL_CYCLE TOOLS=0,4,1,5,2,6,3', 'm');
+                         for (const n of [0, 4, 1, 5, 2, 6, 3]) { ev(`SR_TOOL_CYCLE: cycle 1/1, T${n}`, 'n'); CMDS.T(n); }
+                         CMDS.PARK_EXTRUDER(); ev('SR_TOOL_CYCLE: done, 1 x 7 tool changes', 'm'); },
+  SR_PRIME: n => {
+    n ??= 4;
+    ev(`SR_PRIME TOOL=${n}`, 'm'); if (C.tool !== n) CMDS.T(n);
+    wiperDeploy(); move({ x: WIPER_CFG.purge[0], y: WIPER_CFG.purge[1], v: WIPER_CFG.speed, a: WIPER_CFG.accel },
+      `MOVE_TO_DISCARD_FILAMENT_POSITION: X${WIPER_CFG.purge[0]} Y${WIPER_CFG.purge[1]}`);
+    ev('INNER_PREEXTRUDE_FILAMENT: 20 mm prime (extrusion hidden)', 'm'); dwell(WIPER_CFG.prime);
+    wiperCutoff(); wiperBrush(); wiperDiscard();
+  },
+  SR_WIPE: n => {
+    n ??= 4;
+    ev(`SR_WIPE TOOL=${n}`, 'm'); if (C.tool !== n) CMDS.T(n);
+    wiperDeploy(); wiperBrush(); wiperPark();
+  },
+  FLOW_CALIBRATE: n => {
+    n ??= 4;
+    ev(`FLOW_CALIBRATE TARGET=extruder${n}`, 'm'); if (C.tool !== n) CMDS.T(n);
+    wiperDeploy(); move({ x: WIPER_CFG.purge[0], y: WIPER_CFG.purge[1], v: WIPER_CFG.speed, a: WIPER_CFG.accel },
+      `MOVE_TO_DISCARD_FILAMENT_POSITION: X${WIPER_CFG.purge[0]} Y${WIPER_CFG.purge[1]}`);
+    ev('FLOW_CALIBRATE: dynamic flow test and 170 C cleanup (visualized)', 'm'); dwell(WIPER_CFG.flow);
+    wiperCutoff(); wiperBrush(); wiperDiscard();
+  },
+};
+for (let n = 4; n < TOOLS.length; n++) {
+  for (const [action, fn] of Object.entries(CMDS)) {
+    if (!['SR_PRIME', 'SR_WIPE', 'FLOW_CALIBRATE'].includes(action)) continue;
+    CMDS[`${action}_T${n}`] = () => fn(n);
+  }
+}
+
+// ---------- playback ----------
+let S;                                                // physical (shown) state
+// Start: homed, carriage empty in front of the row band, row up and held (as after G28 / SR_ROW_UP)
+function reset() {
+  const z = +$('partH').value;
+  const turns = manualMode ? 0 : SR.up_turns;
+  P0 = { x: 135, y: 150, z, turns, upperLock: manualMode ? 0 : 1,
+         lowerLock: manualMode ? 1 : 0, wiper: 0, cameraWiper: 0 };
+  C = { x: P0.x, y: P0.y, z, turns: P0.turns, driver: !manualMode,
+        upperLocked: !!P0.upperLock, lowerLocked: !!P0.lowerLock,
+        tool: -1, restoreZ: null, wiper: 0, cameraWiper: 0 };
+  S = { tool: -1, driver: !manualMode, upperLocked: !!P0.upperLock,
+        lowerLocked: !!P0.lowerLock, inDock: TOOLS.map(() => true), wiper: 0 };
+  tTh = tLift = simT = 0; segs = []; events = []; running = true;
+  $('toolTimes').innerHTML = '<span class="empty">No completed changes yet</span>';
+  toolChangeHistory.length = 0;
+  for (let i = 0; i < heads.length; i++) placeInDock(i);
+  $('log').innerHTML = ''; logPos = 0;
+  $('pause').textContent = 'Pause';
+}
+function meshIsVisible(mesh) {
+  for (let node = mesh; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+function updateManualVisuals(dt) {
+  if (!manualMode) {
+    for (const { mesh } of cadMeshes) mesh.position.set(0, 0, 0);
+    return;
+  }
+  const spacing = +$('explodeSpacing').value / 100;
+  scene.updateMatrixWorld(true);
+  for (const { mesh, part } of cadMeshes) {
+    const key = mesh.userData.manualKey;
+    const current = manualAmounts[key] ?? 0;
+    const amount = THREE.MathUtils.lerp(current, spacing, Math.min(1, dt * 12));
+    manualAmounts[key] = amount;
+    const direction = frameMeshExplode[part.name] || part.explode ||
+      MANUAL.groups[part.group]?.vector || [0, 0, 0];
+    mesh.parent.getWorldQuaternion(parentQuaternion);
+    manualVector.set(...direction).multiplyScalar(amount).applyQuaternion(parentQuaternion.invert());
+    mesh.position.copy(manualVector);
+
+    const selected = selectedPart === mesh;
+    mesh.material.emissive.setHex(selected ? 0xffc44d : 0x000000);
+    mesh.material.emissiveIntensity = selected ? 0.32 : 1;
+    mesh.material.opacity = 1;
+    mesh.material.transparent = false;
+    mesh.material.depthWrite = true;
+  }
+  for (let i = 0; i < heads.length; i++) {
+    const head = heads[i], key = `tool:T${i}`;
+    const current = manualAmounts[key] ?? 0;
+    const amount = THREE.MathUtils.lerp(current, spacing, Math.min(1, dt * 12));
+    manualAmounts[key] = amount;
+    head.parent.getWorldQuaternion(parentQuaternion);
+    manualVector.set(...(i < 4 ? [0, -60, 0] : MANUAL.groups.lift.vector))
+      .multiplyScalar(amount)
+      .applyQuaternion(parentQuaternion.invert());
+    head.position.copy(dockPose(i)).add(manualVector);
+  }
+}
+function frameExplodedView(spacing) {
+  const scale = 1 + 0.6 * spacing;
+  camera.position.set(760 * scale, 900 * scale, 650 * scale);
+  controls.target.set(80, 240 + 45 * spacing, -210);
+  controls.update();
+}
+function updateManualPanel() {
+  $('explodeSpacingValue').textContent = $('explodeSpacing').value;
+  if (selectedPart) {
+    const group = MANUAL.groups[selectedPart.userData.group];
+    const part = cadMeshes.find(item => item.mesh === selectedPart).part;
+    $('manualPart').innerHTML = `<b>${part.name}</b><br>${part.appearance?.name || 'Unknown appearance'} · ${group?.title || 'Other visible Fusion geometry'} · ${part.group}`;
+  } else {
+    $('manualPart').textContent = 'Click a CAD part to inspect its Fusion name and presentation group.';
+  }
+}
+function setMode(manual) {
+  if (manual && !manualMode) {
+    for (const key of printerScanLayers) printerScanVisibilityBeforeManual[key] = layers[key].g.visible;
+  }
+  for (const key of printerScanLayers) {
+    layers[key].g.visible = manual ? false : printerScanVisibilityBeforeManual[key];
+    layers[key].input.checked = layers[key].g.visible;
+  }
+  manualMode = manual;
+  document.body.classList.toggle('manual-mode', manual);
+  $('simulationMode').classList.toggle('on', !manual);
+  $('assemblyMode').classList.toggle('on', manual);
+  resize();
+  reset();
+  running = !manual;
+  if (manual) {
+    simT = 0;
+    selectedPart = null;
+    for (const { mesh } of cadMeshes) manualAmounts[mesh.userData.manualKey] = 0;
+    for (let i = 0; i < heads.length; i++) manualAmounts[`tool:T${i}`] = 0;
+    frameExplodedView(+$('explodeSpacing').value / 100);
+    updateManualPanel();
+  } else {
+    for (const { mesh } of cadMeshes) {
+      mesh.material.opacity = 1;
+      mesh.material.transparent = false;
+      mesh.material.depthWrite = true;
+      mesh.material.emissive.setHex(0);
+    }
+  }
+}
+let logPos = 0;
+const toolChangeHistory = [];
+function enqueue(fn, title) {
+  tTh = Math.max(tTh, simT); tLift = Math.max(tLift, simT);   // new commands start now at the earliest
+  const t0 = tTh; fn(); sync();
+  events.push({ t: tTh, text: `${title} done: ${(tTh - t0).toFixed(1)} s`, cls: 'done' });
+  events.sort((a, b) => a.t - b.t);
+}
+function stateAt(q, t, base) {                       // position of queue q at time t
+  let last = null;
+  for (const s of segs) {
+    if (s.q !== q || s.t0 > t) continue;
+    if (t < s.t1) return { s, f: s.d ? s.p.at(t - s.t0) / s.d : 1 };
+    if (!last || s.t1 >= last.t1) last = s;
+  }
+  return last ? { s: last, f: 1 } : null;
+}
+function valueAt(q, t, base) {
+  const v = stateAt(q, t);
+  return v ? v.s.from + (v.s.to - v.s.from) * v.f : base;
+}
+function applyEvents() {
+  const log = $('log');
+  while (logPos < events.length && events[logPos].t <= simT) {
+    const e = events[logPos++];
+    if (e.fn) e.fn(S);
+    if (e.toolchange) {
+      toolChangeHistory.unshift(e.toolchange);
+      toolChangeHistory.length = Math.min(toolChangeHistory.length, 7);
+      $('toolTimes').innerHTML = toolChangeHistory.map(change =>
+        `<div class="change"><span>${change.start.toFixed(2)} s</span>` +
+        `<span class="from-to">${change.from >= 0 ? 'T' + change.from : 'empty'} → T${change.to}</span>` +
+        `<span class="duration">${change.duration.toFixed(2)} s</span></div>`).join('');
+    }
+    if (e.text) { const d = document.createElement('div'); d.className = e.cls; d.textContent = `${e.t.toFixed(2).padStart(7)}  ${e.text}`; log.appendChild(d); }
+  }
+  if ($('follow').checked) log.scrollTop = log.scrollHeight;
+}
+const tmpV = new THREE.Vector3();
+const wiperLink = new THREE.Vector3(
+  WIPER.servoEnd.x - WIPER.servoPivot.x,
+  WIPER.servoEnd.y - WIPER.servoPivot.y,
+  WIPER.servoEnd.z - WIPER.servoPivot.z,
+);
+const wiperTranslation = new THREE.Vector3();
+function render(dt) {
+  if (running) simT += dt * +$('speed').value;
+  const end = Math.max(tTh, tLift);
+  if (simT > end) simT = end;
+  applyEvents();
+  // toolhead and bed
+  let { x, y, z } = P0;
+  const th = stateAt('th', simT);
+  if (th) { const { s, f } = th; x = s.from.x + (s.to.x - s.from.x) * f; y = s.from.y + (s.to.y - s.from.y) * f; z = s.from.z + (s.to.z - s.from.z) * f; }
+  const lf = stateAt('lift', simT);
+  const turns = lf ? lf.s.from + (lf.s.to - lf.s.from) * lf.f : P0.turns;
+  const deg = turns * ROW_DEG_PER_TURN, th_ = THREE.MathUtils.degToRad(deg);
+  const upperLocked = valueAt('upperLock', simT, P0.upperLock);
+  const lowerLocked = valueAt('lowerLock', simT, P0.lowerLock);
+  const wiperWork = valueAt('wiper', simT, P0.wiper);
+  const wiperParkAngle = (1 - wiperWork) * Math.PI / 2;
+  const cameraWiper = valueAt('cameraWiper', simT, P0.cameraWiper);
+  if (activeView === 'iso' && !manualMode) {
+    const smoothWork = cameraWiper * cameraWiper * (3 - 2 * cameraWiper);
+    const [parkPos, parkTarget] = VIEWS.iso, [workPos, workTarget] = ISO_WIPER_VIEW;
+    camera.position.set(
+      THREE.MathUtils.lerp(parkPos[0], workPos[0], smoothWork),
+      THREE.MathUtils.lerp(parkPos[1], workPos[1], smoothWork),
+      THREE.MathUtils.lerp(parkPos[2], workPos[2], smoothWork),
+    );
+    controls.target.set(
+      THREE.MathUtils.lerp(parkTarget[0], workTarget[0], smoothWork),
+      THREE.MathUtils.lerp(parkTarget[1], workTarget[1], smoothWork),
+      THREE.MathUtils.lerp(parkTarget[2], workTarget[2], smoothWork),
+    );
+  }
+  rowPivot.rotation.x = -th_;
+  upperLockPivot.rotation.x = THREE.MathUtils.degToRad((1 - upperLocked) * LOCKS.upper.travel);
+  bottomLock.position.y = -(1 - lowerLocked) * LOCKS.lower.travel;
+  wiperServoArmPivot.rotation.y = wiperParkAngle;
+  wiperHelperArmPivot.rotation.y = wiperParkAngle;
+  wiperTranslation.copy(wiperLink).applyAxisAngle(THREE.Object3D.DEFAULT_UP, wiperParkAngle).sub(wiperLink);
+  wiperStation.position.copy(wiperTranslation);
+  placeGantry(x, y);
+  bed.position.y = NOZZLE - z;
+  const ph = Math.max(0, +$('partH').value); part.scale.y = Math.max(ph, 0.01); part.position.y = ph / 2;
+  // heads: on the carriage or in their docks
+  for (let i = 0; i < heads.length; i++) {
+    const h = heads[i];
+    if (S.tool === i) {
+      if (h.parent !== carriageMove) {
+        carriageMove.updateWorldMatrix(true, true);
+        carriageMove.add(h);
+      }
+      h.rotation.set(0, 0, 0);
+      h.position.set(REF.nozzleX, NOZZLE, -REF.nozzleY);
+    }
+    else if (h.parent !== rowInner && i >= 4 && S.inDock[i]) placeInDock(i);
+    else if (S.inDock[i] && i < 4) {
+      if (h.parent !== scene) scene.add(h);
+      h.position.copy(dockPose(i));
+    }
+  }
+  updateManualVisuals(dt);
+  // drum turns with the lift (negative turns raise), cable to the cord fixture on the row
+  drum.rotation.x = -turns * 2 * Math.PI;
+  tmpV.copy(CORD_ON_ROW); rowInner.localToWorld(tmpV);
+  cable.geometry.setFromPoints([new THREE.Vector3(201, M.drum.y + 6.5, M.drum.z), tmpV.clone()]);
+  // readouts
+  const row = S.driver ? (deg > 89.5 ? 'up (held)' : 'moving, driver on') : (deg < 0.5 ? 'down (resting)' : 'moving');
+  const lockState = v => v >= 0.999 ? 'locked' : v <= 0.001 ? 'open' : 'moving';
+  $('state').innerHTML = [
+    ['Time', `${simT.toFixed(2)} s` + (simT < end - 1e-6 ? ` / ${end.toFixed(2)} s` : '')],
+    ['Toolhead', `X ${x.toFixed(1)}  Y ${y.toFixed(1)}`], ['Bed Z', `${z.toFixed(3)}` + (C && C.restoreZ !== null ? `  (restore to ${C.restoreZ.toFixed(3)})` : '')],
+    ['Carriage', S.tool >= 0 ? `T${S.tool}` : 'empty'], ['Lift', `${turns.toFixed(2)} turns, row at ${deg.toFixed(1)}°`],
+    ['Lift driver', S.driver ? 'ON' : 'off'], ['Row', row],
+    ['Upper lock', lockState(upperLocked)], ['Lower lock', lockState(lowerLocked)],
+    ['Wiper', wiperWork >= 0.999 ? 'working' : wiperWork <= 0.001 ? 'parked' : `moving ${(wiperWork * 100).toFixed(0)}%`],
+  ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+
+// ---------- UI ----------
+for (let n = 0; n < 7; n++) {
+  const b = document.createElement('button'); b.className = 'tool'; b.textContent = 'T' + n;
+  b.style.borderColor = '#' + TOOL_COLORS[n].toString(16).padStart(6, '0');
+  b.onclick = () => enqueue(() => CMDS.T(n), `T${n}`); $('tools').appendChild(b);
+}
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => enqueue(CMDS[b.dataset.cmd], b.dataset.cmd));
+for (let n = 4; n < TOOLS.length; n++) {
+  const row = document.createElement('div'); row.className = 'row';
+  for (const action of ['SR_PRIME', 'SR_WIPE', 'FLOW_CALIBRATE']) {
+    const b = document.createElement('button');
+    const name = `${action}_T${n}`;
+    b.textContent = `${action} T${n}`;
+    b.onclick = () => enqueue(CMDS[name], name);
+    row.appendChild(b);
+  }
+  $('wiperCommands').appendChild(row);
+}
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+$('simulationMode').onclick = () => setMode(false);
+$('assemblyMode').onclick = () => setMode(true);
+$('explodeSpacing').oninput = () => {
+  $('explodeSpacingValue').textContent = $('explodeSpacing').value;
+  frameExplodedView(+$('explodeSpacing').value / 100);
+};
+$('pause').onclick = () => { running = !running; $('pause').textContent = running ? 'Pause' : 'Play'; };
+$('reset').onclick = reset;
+// Part height = bed Z with the nozzle on top of the part; only while nothing is queued
+$('partH').oninput = () => {
+  $('partHv').textContent = $('partH').value;
+  if (Math.max(tTh, tLift) <= simT && C.restoreZ === null) {
+    tTh = Math.max(tTh, simT);
+    const z = +$('partH').value; segs.push({ q: 'th', t0: tTh, t1: tTh, from: { x: C.x, y: C.y, z: C.z }, to: { x: C.x, y: C.y, z }, d: 0, p: trap(0) });
+    C.z = z;
+  }
+};
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+reset();
+const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+let pointerDown = null;
+renderer.domElement.addEventListener('pointerdown', e => { pointerDown = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!pointerDown || !e.buttons || Math.hypot(e.clientX - pointerDown[0], e.clientY - pointerDown[1]) <= 3) return;
+  if (activeView === 'iso') {
+    activeView = 'free';
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('on'));
+  }
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!manualMode || !pointerDown || Math.hypot(e.clientX - pointerDown[0], e.clientY - pointerDown[1]) > 4) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = (e.clientX - rect.left) / rect.width * 2 - 1;
+  pointer.y = -(e.clientY - rect.top) / rect.height * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const visibleMeshes = cadMeshes.map(item => item.mesh).filter(meshIsVisible);
+  selectedPart = raycaster.intersectObjects(visibleMeshes, false)[0]?.object || null;
+  updateManualPanel();
+});
+// URL parameters: ?run=T4,SR_WIPE_T5,SR_TOOL_CYCLE queues commands, &at=12.5 jumps to that time, &view=side, &speed=2
+const Q = new URLSearchParams(location.search);
+for (const c of (Q.get('run') || '').split(',').filter(Boolean)) {
+  const m = /^T([0-6])$/.exec(c);
+  if (m) enqueue(() => CMDS.T(+m[1]), c); else if (CMDS[c]) enqueue(CMDS[c], c);
+}
+if (Q.get('view') in VIEWS) setView(Q.get('view'));
+if (Q.get('cam')) { const c = Q.get('cam').split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); controls.update(); }
+if (Q.get('speed')) $('speed').value = Q.get('speed');
+if (Q.get('at')) { simT = +Q.get('at'); running = Q.get('play') === '1'; $('pause').textContent = running ? 'Pause' : 'Play'; }
+if (Q.get('mode') === 'assembly') {
+  setMode(true);
+  if (Q.get('explode')) $('explodeSpacing').value = Math.max(0, Math.min(100, +Q.get('explode')));
+  updateManualPanel();
+}
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  render(dt); controls.update(); renderer.render(scene, camera); labels.render(scene, camera);
+});
+</script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # U1 Second Row Prototype BOM
 
+The maintained documentation version is [docs/bom.md](docs/bom.md). This file is retained as the original short prototype list.
+
 These are the parts U1 SR prototype is made from, it doesn't mean that this is the final or best possible way to achieve a working solution.
 
 ## Snapmaker Parts
@@ -12,14 +14,14 @@ These are the parts U1 SR prototype is made from, it doesn't mean that this is t
 |1| Snapmaker Nozzle Cleaning Brushes & Parking Pads Kit for U1 |
 |1| Snapmaker Toolhead Thick Filament Tube for U1 (set of 4) |
 
-## Additional Electronical Parts
+## Additional Electronic Parts
 |Qty| Part |
 |---|------|
 |1| 24 V, 6.5 A Power Supply, e.g. Mean Well LRS-150-24, if U1 PSU not available |
 |2| Raspberry Pi Pico 2 |
 |1| 4 port USB hub, e.g. ORICO-MH4PU-P |
 |1| 3A Step-down power supply module with LM2596 |
-|1| TCM2209 Stepper Driver |
+|1| TMC2209 Stepper Driver |
 |2| DRV8833 Dual H-Bridge Motor Driver |
 |1| NEMA17 42-34 Stepper Motor |
 |1| MS/SG90-180 servo motor |
