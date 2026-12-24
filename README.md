@@ -53,11 +53,11 @@ reviewed for the specific printer and revision before use. Videos were recorded 
 
 ## Interactive visualisation
 
-<a href="docs/printer-visualisation/index.html">
+<a href="https://annecaitlyn.github.io/u1-second-row/printer-visualisation/">
   <img src="media/printer_visualisation_preview.gif" alt="Animated preview of the interactive U1 Second Row visualisation" width="100%">
 </a>
 
-The [interactive 3D visualisation](docs/printer-visualisation/index.html) shows machine motion, tool changes, the lift, row locks, wiper, timing data and an exploded assembly view.
+The [interactive 3D visualisation](https://annecaitlyn.github.io/u1-second-row/printer-visualisation/) shows machine motion, tool changes, the lift, row locks, wiper, timing data and an exploded assembly view.
 
 ## Timeline
 
@@ -87,11 +87,11 @@ The [Snapmaker U1 seven-tool profile](profiles/Snapmaker%20U1%20%280.4%20nozzle%
 
 ## Wiring Guide
 
-<a href="docs/wiring-guide.html">
+<a href="https://annecaitlyn.github.io/u1-second-row/wiring-guide.html">
   <img src="media/wiring-guide-preview.gif" alt="Interactive Second Row Wiring Guide preview" width="100%">
 </a>
 
-The self-contained [interactive Wiring Guide](docs/wiring-guide.html) covers build options, component status, connections, pin searches, parts and electrical nets. It works offline. Wiring marked as planned or on the roadmap is not a finished electrical specification.
+The self-contained [interactive Wiring Guide](https://annecaitlyn.github.io/u1-second-row/wiring-guide.html) covers build options, component status, connections, pin searches, parts and electrical nets. It works offline. Wiring marked as planned or on the roadmap is not a finished electrical specification.
 
 ## BOM
 
